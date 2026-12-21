@@ -67,7 +67,39 @@ if(!mine&&!dhuniOpen){if(cur.type!=="open")app.querySelectorAll("[data-choice]")
 function startTimer(){const started=Number(state.questionStartedAt)||Date.now(),total=duration(q());function update(){const left=Math.max(0,Math.ceil(total-(Date.now()-started)/1000)),t=$("timer"),p=$("progress");if(t)t.textContent=left+"s";if(p)p.style.width=(left/total*100)+"%";if(left===0){clearInterval(tick);resolveQuestion(true)}}update();tick=setInterval(update,300)}
 async function submitAnswer(){const cur=q(),idx=qIndex();let data;if(cur.type==="open"){const text=$("openAnswer").value.trim();if(!text){toast("Please type an answer first.");return}data={text}}else{if(localChoice===null){toast("Choose an option first.");return}data={choice:localChoice}}data.submittedAt=firebase.database.ServerValue.TIMESTAMP;try{const ref=gameRef().child(`answers/${idx}/${role}`);const result=await ref.transaction(old=>old||data);if(!result.committed)toast("Your answer is already locked.");else{toast("Answer submitted!");resolveQuestion(false)}}catch(e){toast("Couldn't submit: "+e.message)}}
 async function resolveQuestion(timedOut){const idx=qIndex(),cur=q();if(!cur||state?.status!=="question")return;await gameRef().transaction(g=>{if(!g?.state||g.state.status!=="question"||g.state.questionIndex!==idx)return;const a=g.answers?.[idx]||{};const done=cur.type==="open"?competitors.every(n=>a[n]):names.every(n=>a[n]);if(!done&&!timedOut)return;if(cur.type==="open"){g.state.status="judging";g.state.timedOut=!!timedOut;return g}const correct=a["Borthday Gurl Dhuni"]?.choice;if(correct===undefined){g.state.status="reveal";g.state.unscored=true;g.state.timedOut=!!timedOut;return g}const winners=competitors.filter(n=>a[n]?.choice===correct).sort((x,y)=>(a[x]?.submittedAt||Number.MAX_SAFE_INTEGER)-(a[y]?.submittedAt||Number.MAX_SAFE_INTEGER));g.scores=g.scores||{Mom:0,Dad:0,Didi:0};g.questionScores=g.questionScores||{};g.questionScores[idx]={};competitors.forEach(n=>{const ok=a[n]?.choice===correct,rank=winners.indexOf(n),pts=ok?(winners.length===3?(rank===0?12:rank===1?11:10):winners.length===2?(rank===0?11:10):10):0;g.questionScores[idx][n]=pts;g.scores[n]=(g.scores[n]||0)+pts});g.state.status="reveal";g.state.unscored=false;g.state.timedOut=!!timedOut;return g})}
-function renderReveal(){const cur=q(),idx=qIndex(),all=game.answers?.[idx]||{},correct=all["Borthday Gurl Dhuni"]?.choice,qs=game.questionScores?.[idx]||{},jud=game.judgements?.[idx]||{};app.innerHTML=`<div class="card"><div class="meta"><b>${roundName(cur)}</b><span>Question results</span></div><h2>${esc(cur.q)}</h2>${cur.type==="open"?competitors.map(n=>`<div class="judge"><b>${n}</b><p>${esc(all[n]?.text||"No answer submitted")}</p><b>${jud[n]??0} / 10 points</b></div>`).join(""):`${game.state?.unscored?`<div class="notice">Dhuni didn't submit the answer key in time, so this question was not scored.</div>`:`<div class="notice">Dhuni's answer: <b>${esc(cur.o[correct])}</b></div>`}${names.map(n=>`<div class="scores"><span>${esc(n)}${n==="Borthday Gurl Dhuni"?" · Answer key":""}</span><b>${all[n]?.choice===undefined?"No answer":esc(cur.o[all[n].choice])}${n!=="Borthday Gurl Dhuni"&&!game.state?.unscored?(all[n]?.choice===correct?" ✓":" ✕"):""} ${n!=="Borthday Gurl Dhuni"?`· ${qs[n]||0} pts`:""}</b></div>`).join("")}`}${isHost()?`<div class="btnrow"><button class="btn" id="next">Next question</button></div>`:"<p>Waiting for Didi to continue…</p>"}${hostToolsHtml()}</div>${leaderboardHtml()}`;bindHostTools();if(isHost())$("next").onclick=next}
+function renderReveal(){
+  const cur=q(),idx=qIndex(),all=game.answers?.[idx]||{},correct=all["Borthday Gurl Dhuni"]?.choice,qs=game.questionScores?.[idx]||{},jud=game.judgements?.[idx]||{};
+  app.innerHTML=`<div class="card">
+    <div class="meta"><b>${roundName(cur)}</b><span>Question results</span></div>
+    <h2>${esc(cur.q)}</h2>
+    ${cur.type==="open"?
+      competitors.map(n=>`<div class="judge">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;min-width:0">
+          <span style="font-weight:800;overflow-wrap:anywhere">${esc(n)}</span>
+          <span class="result-points">${jud[n]??0} / 10 points</span>
+        </div>
+        <p>${esc(all[n]?.text||"No answer submitted")}</p>
+      </div>`).join("")
+      :
+      `${game.state?.unscored?
+        `<div class="notice">Dhuni didn't submit the answer key in time, so this question was not scored.</div>`
+        :
+        `<div class="notice">Dhuni's answer: <b>${esc(cur.o[correct])}</b></div>`
+      }
+      ${names.map(n=>`<div class="scores">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;min-width:0">
+          <span style="font-weight:800;overflow-wrap:anywhere">${esc(n)}${n==="Borthday Gurl Dhuni"?" · Answer key":""}</span>
+          ${n!=="Borthday Gurl Dhuni"?`<span class="result-points">${qs[n]||0} points</span>`:""}
+        </div>
+        <b>${all[n]?.choice===undefined?"No answer":esc(cur.o[all[n].choice])}${n!=="Borthday Gurl Dhuni"&&!game.state?.unscored?(all[n]?.choice===correct?" ✓":" ✕"):""}</b>
+      </div>`).join("")}`
+    }
+    ${isHost()?`<div class="btnrow"><button class="btn" id="next">Next question</button></div>`:"<p>Waiting for Didi to continue…</p>"}
+    ${hostToolsHtml()}
+  </div>${leaderboardHtml()}`;
+  bindHostTools();
+  if(isHost())$("next").onclick=next
+}
 function renderWaitingForJudge(){app.innerHTML=`<div class="card"><h2>Dhuni is judging! 🎀</h2><p>Your predictions are in. Dhuni is awarding points. The results and leaderboard will update automatically when she saves.</p></div>${leaderboardHtml()}`}
 function renderJudge(){const all=game.answers?.[qIndex()]||{},prior=game.judgements?.[qIndex()]||{};app.innerHTML=`<div class="card"><div class="meta"><b>Round 3 · Birthday girl judges</b><span>Question ${qIndex()+1}/${questions.length}</span></div><h2>${esc(q().q)}</h2><p>Read the predictions and award each person 0–10 points. No answer automatically gets zero.</p>${competitors.map(n=>`<div class="judge"><b>${n}</b><p>${esc(all[n]?.text||"No answer submitted")}</p><label>Points (0–10) <input type="number" min="0" max="10" step="1" value="${prior[n]??(all[n]?.text?5:0)}" id="score-${n}"></label></div>`).join("")}<div class="btnrow"><button class="btn" id="award">Save points & show results</button></div>${hostToolsHtml()}</div>${leaderboardHtml()}`;bindHostTools();$("award").onclick=awardPoints}
 async function awardPoints(){const vals={};for(const n of competitors){const el=$("score-"+n),v=Number(el.value);if(!Number.isInteger(v)||v<0||v>10){toast("Scores must be whole numbers from 0 to 10.");return}vals[n]=game.answers?.[qIndex()]?.[n]?.text? v:0}const idx=qIndex();await gameRef().transaction(g=>{if(!g?.state||g.state.status!=="judging"||g.state.questionIndex!==idx||g.judgements?.[idx])return;g.scores=g.scores||{Mom:0,Dad:0,Didi:0};g.judgements=g.judgements||{};g.judgements[idx]=vals;competitors.forEach(n=>g.scores[n]=(g.scores[n]||0)+vals[n]);g.state.status="reveal";return g});toast("Points saved!")}
